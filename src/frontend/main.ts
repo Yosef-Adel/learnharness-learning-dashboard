@@ -12,7 +12,7 @@ type Route = { page: "home" } | { page: "session"; id: string };
 export function activate(ctx: PluginFrontendContext): () => void {
   // Navigation state survives leaving and re-entering the view within this window.
   let route: Route = { page: "home" };
-  const home: HomeState = { query: "", sort: "recent", kind: "all" };
+  const home: HomeState = { query: "", sort: "recent", kind: "all", showAllReview: false };
   const sessionStates = new Map<string, SessionViewState>();
   const sessionState = (id: string): SessionViewState => {
     let state = sessionStates.get(id);
@@ -87,7 +87,7 @@ export function activate(ctx: PluginFrontendContext): () => void {
         } catch (error) {
           if (signal.aborted || token !== loadToken) return;
           if (current.page === "session") {
-            root.replaceChildren(errorBox((error as Error).message), h("button", { type: "button", class: "lhd-link", text: "← Back to all sessions", onclick: () => { route = { page: "home" }; void load(); } }));
+            root.replaceChildren(errorBox((error as Error).message), h("button", { type: "button", class: "lhd-text-button", text: "← Back to all topics", onclick: () => { route = { page: "home" }; void load(); } }));
           } else root.replaceChildren(errorBox((error as Error).message));
           lastRoute = "";
           lastSignature = "";

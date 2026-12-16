@@ -52,19 +52,21 @@ function questionCard(ctx: PluginFrontendContext, question: QuestionItem, signal
 function overviewTab(ctx: PluginFrontendContext, detail: SessionDetail, signal: AbortSignal): HTMLElement {
   const s = detail.summary;
   const q = s.questions;
-  const facts = h("div", { class: "lhd-stats lhd-stats-compact" },
+  const facts = h("div", { class: "lhd-kpis lhd-kpis-compact" },
     ...[
-      ["Questions answered", `${q.answered}/${q.total}`],
-      ["Quiz accuracy", q.graded ? `${percent(q.correct, q.graded)}%` : "—"],
-      ["Concepts", String(s.concepts)],
-      ["Active time", minutes(s.activeMinutes)],
-      ["Days studied", String(s.activeDays.length)],
-      ["Your messages", String(s.learnerMessages)],
-      ["Side questions", String(s.sideQuestions)],
-      ["Tokens processed", compact(s.tokens.input + s.tokens.output)],
-    ].map(([label, value]) => h("div", { class: "lhd-stat" }, h("div", { class: "lhd-stat-value", text: value! }), h("div", { class: "lhd-stat-label", text: label! }))));
+      [`${q.answered}`, "Questions answered"],
+      [q.graded ? `${percent(q.correct, q.graded)}%` : "—", "Quiz accuracy"],
+      [String(s.concepts), "Concepts"],
+      [minutes(s.activeMinutes), "Active time"],
+    ].map(([value, label]) => h("div", { class: "lhd-kpi" }, h("div", { class: "lhd-kpi-value", text: value! }), h("div", { class: "lhd-kpi-label", text: label! }))));
+  const extras = [
+    `${s.activeDays.length} day${s.activeDays.length === 1 ? "" : "s"} studied`,
+    `${s.learnerMessages} message${s.learnerMessages === 1 ? "" : "s"} from you`,
+    s.sideQuestions ? `${s.sideQuestions} side question${s.sideQuestions === 1 ? "" : "s"}` : null,
+    q.diagnostic ? `${q.diagnostic} diagnostic question${q.diagnostic === 1 ? "" : "s"}` : null,
+  ].filter(Boolean).join(" · ");
 
-  const body = h("div", { class: "lhd-stack" }, facts);
+  const body = h("div", { class: "lhd-stack" }, facts, h("p", { class: "lhd-muted lhd-small", text: extras }));
   if (detail.goal) body.append(h("section", { class: "lhd-card" }, h("h3", { text: "Learning goal" }), markdown(ctx, detail.goal, signal)));
   if (detail.strands.length) {
     body.append(h("section", { class: "lhd-card" }, h("h3", { text: "Where you started" }),
@@ -73,14 +75,21 @@ function overviewTab(ctx: PluginFrontendContext, detail: SessionDetail, signal: 
   }
   if (detail.plan.length) {
     const visited = detail.plan.filter(node => node.status !== "upcoming").length;
+    const overall = percent(visited, detail.plan.length);
     body.append(h("section", { class: "lhd-card" },
-      h("div", { class: "lhd-card-head" }, h("h3", { text: "Plan" }), h("span", { class: "lhd-muted", text: `${visited}/${detail.plan.length} covered` })),
-      progressBar(percent(visited, detail.plan.length), "Plan progress"),
-      h("ol", { class: "lhd-plan" }, ...detail.plan.map(node => h("li", { class: `lhd-plan-${node.status}` },
-        h("div", { class: "lhd-plan-title", dir: "auto" }, h("span", { class: "lhd-plan-marker", "aria-hidden": "true" }), node.title,
-          node.status === "current" ? h("span", { class: "lhd-pill lhd-pill-current", text: "Current" }) : null),
-        node.summary ? h("div", { class: "lhd-muted lhd-small", dir: "auto", text: node.summary }) : null,
-        node.questions ? h("div", { class: "lhd-small lhd-muted", text: `${node.answered}/${node.questions} answered${node.graded ? ` · ${node.correct}/${node.graded} correct` : ""}` }) : null)))));
+      h("div", { class: "lhd-block-head" }, h("h3", { text: "Plan" }), h("span", { class: "lhd-topic-pct", text: `${overall}%` })),
+      progressBar(overall, "Plan progress"),
+      h("p", { class: "lhd-muted lhd-small lhd-plan-caption", text: `${visited} of ${detail.plan.length} steps reached${detail.plan.some(n => n.graded) ? " · percentages are quiz accuracy for that step" : ""}` }),
+      h("ol", { class: "lhd-plan" }, ...detail.plan.map(node => {
+        const right = node.graded ? `${percent(node.correct, node.graded)}%` : node.status === "current" ? "Current" : node.status === "visited" ? "Done" : "Not started";
+        return h("li", { class: `lhd-plan-${node.status}` },
+          h("div", { class: "lhd-plan-row" },
+            h("span", { class: "lhd-plan-marker", "aria-hidden": "true" }),
+            h("div", { class: "lhd-grow" },
+              h("div", { class: "lhd-plan-title", dir: "auto", text: node.title }),
+              node.summary ? h("div", { class: "lhd-muted lhd-small", dir: "auto", text: node.summary }) : null),
+            h("span", { class: "lhd-plan-pct", title: node.graded ? `${node.correct}/${node.graded} quiz answers correct` : undefined, text: right })));
+      }))));
   }
   if (detail.sources.length) {
     body.append(h("section", { class: "lhd-card" }, h("h3", { text: "Sources you shared" }),
@@ -256,6 +265,7 @@ export function renderSession(ctx: PluginFrontendContext, root: HTMLElement, det
   const s = detail.summary;
   const titles = new Map(detail.plan.map(node => [node.id, node.title]));
   const planTitle = (id: string | null) => (id ? titles.get(id) ?? null : null);
+  const progress = s.plan.total ? percent(s.plan.visited, s.plan.total) : null;
   const tabSlot = h("div", { class: "lhd-tabs" });
   const panel = h("div", { class: "lhd-panel", role: "tabpanel" });
   let tabScope: AbortController | null = null;
@@ -285,12 +295,17 @@ export function renderSession(ctx: PluginFrontendContext, root: HTMLElement, det
   }, { signal });
 
   root.replaceChildren(
-    h("header", { class: "lhd-header lhd-session-header" },
-      button(ctx, "← All sessions", handlers.back, signal, { variant: "ghost", size: "sm" }).element,
-      h("div", { class: "lhd-grow" },
-        h("h1", { dir: "auto", text: s.title }),
-        h("p", { class: "lhd-muted", text: `${s.kind === "practice" ? "Practice" : "Teaching"} · started ${new Date(s.createdAt).toLocaleDateString()} · last active ${relative(s.updatedAt)}${s.model ? ` · ${s.model}` : ""}` })),
-      button(ctx, "Continue in LearnHarness", () => ctx.app.openSession(s.id), signal, { variant: "outline", size: "sm" }).element),
+    h("header", { class: "lhd-session-header" },
+      h("button", { type: "button", class: "lhd-text-button lhd-back", text: "← All topics", onclick: handlers.back }),
+      h("div", { class: "lhd-session-title-row" },
+        h("div", { class: "lhd-grow" },
+          h("h1", { dir: "auto", text: s.title }),
+          h("p", { class: "lhd-muted lhd-small", text: `Started ${new Date(s.createdAt).toLocaleDateString()} · last active ${relative(s.updatedAt)}` })),
+        progress === null ? null : h("div", { class: "lhd-session-progress" },
+          h("div", { class: "lhd-session-pct", text: `${progress}%` }),
+          h("div", { class: "lhd-muted lhd-small", text: `${s.plan.visited}/${s.plan.total} steps` })),
+        button(ctx, "Continue in LearnHarness", () => ctx.app.openSession(s.id), signal, { variant: "outline", size: "sm" }).element),
+      progress === null ? null : progressBar(progress, "Plan progress")),
     tabSlot, panel);
   showTab();
 }
