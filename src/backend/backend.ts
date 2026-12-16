@@ -1,8 +1,9 @@
-/** Backend: read-only analysis of ctx.learning records + the opt-in AI cheat-sheet. */
+/** Backend: read-only analysis of ctx.learning records, the opt-in AI cheat-sheet and learning paths. */
 import * as fs from "node:fs";
 import path from "node:path";
 import type { ChatListItem, PluginBackendContext } from "learnharness-plugin-api";
 import { analyzeSession, buildOverview, conceptsByChat } from "../shared/analyze.ts";
+import { registerPaths } from "./paths.ts";
 import { CHEAT_SHEET_SYSTEM, cheatSheetPrompt } from "../shared/cheatsheet.ts";
 import type { CheatSheet, CheatSheetState, Concept, ModelChoice, QuestionItem, SessionDetail, SessionSummary } from "../shared/types.ts";
 
@@ -43,6 +44,8 @@ export function activate(ctx: PluginBackendContext) {
     const model = settings?.model;
     return model && typeof model.provider === "string" && typeof model.id === "string" ? { provider: model.provider, id: model.id } : null;
   };
+
+  const paths = registerPaths(ctx, readModel);
 
   const concepts = (): Map<string, Concept[]> => {
     try {
@@ -91,7 +94,7 @@ export function activate(ctx: PluginBackendContext) {
     if (!item) throw new Error("That session no longer exists.");
     const result = analyze(item, concepts());
     if (!result) throw new Error("That session no longer exists.");
-    return result.detail;
+    return { ...result.detail, pathLink: paths.linkFor(id) };
   });
 
   const sheetState = (id: string): CheatSheetState => ({ sheet: readJson<CheatSheet>(sheetFile(id)), model: readModel(), generating: generating.has(id) });

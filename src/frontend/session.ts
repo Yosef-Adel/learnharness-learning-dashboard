@@ -25,6 +25,7 @@ export interface SessionViewState {
 
 export interface SessionHandlers {
   back(): void;
+  openPath(pathId: string, nodeId: string): void;
   /** Subscribe to cheat-sheet completion notifications for this session. */
   onCheatSheet(listener: (error: string | null) => void): () => void;
 }
@@ -300,7 +301,10 @@ export function renderSession(ctx: PluginFrontendContext, root: HTMLElement, det
       h("div", { class: "lhd-session-title-row" },
         h("div", { class: "lhd-grow" },
           h("h1", { dir: "auto", text: s.title }),
-          h("p", { class: "lhd-muted lhd-small", text: `Started ${new Date(s.createdAt).toLocaleDateString()} · last active ${relative(s.updatedAt)}` })),
+          h("p", { class: "lhd-muted lhd-small", text: `Started ${new Date(s.createdAt).toLocaleDateString()} · last active ${relative(s.updatedAt)}` }),
+          detail.pathLink ? h("p", { class: "lhd-small lhd-path-link" },
+            h("span", { class: "lhd-muted", text: "Part of path " }),
+            h("button", { type: "button", class: "lhd-text-button lhd-inline", dir: "auto", text: `${detail.pathLink.pathTitle} → ${detail.pathLink.nodeTitle}`, onclick: () => handlers.openPath(detail.pathLink!.pathId, detail.pathLink!.nodeId) })) : null),
         progress === null ? null : h("div", { class: "lhd-session-progress" },
           h("div", { class: "lhd-session-pct", text: `${progress}%` }),
           h("div", { class: "lhd-muted lhd-small", text: `${s.plan.visited}/${s.plan.total} steps` })),

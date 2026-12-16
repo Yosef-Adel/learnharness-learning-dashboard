@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "learning-dashboard",
   "name": "Learning Dashboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "0.9.1",
   "description": "A dashboard of every session you've learned in: progress, activity, slide-deck presentations of each lesson, Q&A review, concepts, notes and optional AI cheat-sheets.",
   "author": "Yosef Adel",

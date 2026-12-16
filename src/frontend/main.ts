@@ -1,18 +1,27 @@
 /** Learning Dashboard frontend: one plugin view that routes between the home page and a session page. */
 import type { PluginFrontendContext } from "learnharness-plugin-api";
+import type { PathPage, PathSummary } from "../shared/paths.ts";
 import type { ModelChoice, Overview, SessionDetail } from "../shared/types.ts";
 import { type HomeState, renderHome } from "./dashboard.ts";
 import { errorBox, h } from "./dom.ts";
+import { type NewPathDraft, type PathHandlers, type PathViewState, renderNewPath, renderPath } from "./paths.ts";
 import { renderSession, type SessionTab, type SessionViewState } from "./session.ts";
 
 const VIEW_ID = "dashboard";
 
-type Route = { page: "home" } | { page: "session"; id: string };
+type Route = { page: "home" } | { page: "session"; id: string } | { page: "path"; id: string } | { page: "new-path" };
 
 export function activate(ctx: PluginFrontendContext): () => void {
   // Navigation state survives leaving and re-entering the view within this window.
   let route: Route = { page: "home" };
-  const home: HomeState = { query: "", sort: "recent", kind: "all", showAllReview: false };
+  const home: HomeState = { section: "topics", query: "", sort: "recent", kind: "all", showAllReview: false };
+  const newPathDraft: NewPathDraft = { title: "", goal: "", background: "", sourceTitle: "", sourceText: "" };
+  const pathStates = new Map<string, PathViewState>();
+  const pathState = (id: string): PathViewState => {
+    let state = pathStates.get(id);
+    if (!state) pathStates.set(id, state = { selected: null, noteTitle: "", noteBody: "", feedback: "" });
+    return state;
+  };
   const sessionStates = new Map<string, SessionViewState>();
   const sessionState = (id: string): SessionViewState => {
     let state = sessionStates.get(id);
@@ -23,7 +32,7 @@ export function activate(ctx: PluginFrontendContext): () => void {
   let refreshMounted: (() => void) | null = null;
 
   ctx.onNotification(event => {
-    if (event.topic === "changed") refreshMounted?.();
+    if (event.topic === "changed" || event.topic === "paths") refreshMounted?.();
     if (event.topic === "cheatsheet") {
       const data = (event.data ?? {}) as { id?: string; error?: string | null };
       if (typeof data.id === "string") for (const listener of cheatSheetListeners) listener(data.id, data.error ?? null);
@@ -48,34 +57,53 @@ export function activate(ctx: PluginFrontendContext): () => void {
       let lastRoute = "";
       let lastSignature = "";
 
-      const load = async () => {
+      const goHome = (section?: HomeState["section"]) => { route = { page: "home" }; if (section) home.section = section; void load(); };
+
+      const load = async (force = false) => {
         const token = ++loadToken;
         const current = route;
-        const key = current.page === "home" ? "home" : `session:${current.id}`;
+        const key = current.page === "home" || current.page === "new-path" ? current.page : `${current.page}:${current.id}`;
         const firstLoad = key !== lastRoute;
         if (firstLoad) root.replaceChildren(h("div", { class: "lhd-loading", text: "Loading your learning…" }));
         try {
-          const data = current.page === "home"
-            ? await ctx.call<Overview>("overview")
-            : await ctx.call<SessionDetail>("session", { id: current.id });
+          let data: unknown;
+          if (current.page === "home") {
+            const [overview, paths] = await Promise.all([ctx.call<Overview>("overview"), ctx.call<{ paths: PathSummary[] }>("paths.list")]);
+            data = { overview, paths: paths.paths };
+          } else if (current.page === "session") data = await ctx.call<SessionDetail>("session", { id: current.id });
+          else if (current.page === "path") data = await ctx.call<PathPage>("paths.get", { pathId: current.id });
+          else data = await ctx.call<{ model: ModelChoice | null }>("settings.get");
           if (signal.aborted || token !== loadToken) return;
-          // Background refreshes fire for any session; only re-render when this page's data changed.
+          // Background refreshes fire for any change; only re-render when this page's data changed.
           const signature = JSON.stringify(data);
-          if (!firstLoad && signature === lastSignature) return;
-          // Don't yank a live presentation from under the learner.
-          if (!firstLoad && current.page === "session" && sessionState(current.id).tab === "presentation") return;
+          if (!force && !firstLoad && signature === lastSignature) return;
+          // Don't yank a live presentation or a half-typed form from under the learner.
+          if (!force && !firstLoad && current.page === "session" && sessionState(current.id).tab === "presentation") return;
+          if (!force && !firstLoad && current.page === "new-path") return;
           lastSignature = signature;
           renderScope?.abort();
           renderScope = new AbortController();
           const scope = AbortSignal.any([signal, renderScope.signal]);
           lastRoute = key;
           const scrollTop = firstLoad ? 0 : container.scrollTop;
+          const pathHandlers: PathHandlers = {
+            openPath: id => { route = { page: "path", id }; void load(); },
+            newPath: () => { route = { page: "new-path" }; void load(); },
+            back: () => goHome("paths"),
+            reload: () => { void load(true); },
+          };
           if (current.page === "home") {
-            renderHome(ctx, root, data as Overview, home, { openSession: (id, tab) => openSessionPage(id, tab as SessionTab | undefined) }, scope);
+            const { overview, paths } = data as { overview: Overview; paths: PathSummary[] };
+            renderHome(ctx, root, overview, paths, home, { openSession: (id, tab) => openSessionPage(id, tab as SessionTab | undefined), ...pathHandlers }, scope);
+          } else if (current.page === "path") {
+            renderPath(ctx, root, data as PathPage, pathState(current.id), pathHandlers, scope);
+          } else if (current.page === "new-path") {
+            renderNewPath(ctx, root, newPathDraft, (data as { model: ModelChoice | null }).model, pathHandlers, scope);
           } else {
             const id = current.id;
             renderSession(ctx, root, data as SessionDetail, sessionState(id), {
-              back: () => { route = { page: "home" }; void load(); },
+              back: () => goHome(),
+              openPath: (pathId, nodeId) => { pathState(pathId).selected = nodeId; route = { page: "path", id: pathId }; void load(); },
               onCheatSheet: listener => {
                 const wrapped = (eventId: string, error: string | null) => { if (eventId === id) listener(error); };
                 cheatSheetListeners.add(wrapped);
@@ -86,8 +114,8 @@ export function activate(ctx: PluginFrontendContext): () => void {
           container.scrollTop = scrollTop;
         } catch (error) {
           if (signal.aborted || token !== loadToken) return;
-          if (current.page === "session") {
-            root.replaceChildren(errorBox((error as Error).message), h("button", { type: "button", class: "lhd-text-button", text: "← Back to all topics", onclick: () => { route = { page: "home" }; void load(); } }));
+          if (current.page !== "home") {
+            root.replaceChildren(errorBox((error as Error).message), h("button", { type: "button", class: "lhd-text-button", text: "← Back to the dashboard", onclick: () => goHome() }));
           } else root.replaceChildren(errorBox((error as Error).message));
           lastRoute = "";
           lastSignature = "";
@@ -121,8 +149,8 @@ export function activate(ctx: PluginFrontendContext): () => void {
     const slot = h("div");
     const status = h("p", { class: "lhd-muted lhd-small" });
     container.append(h("div", { class: "lhd-settings" },
-      h("h3", { text: "Cheat-sheet model" }),
-      h("p", { class: "lhd-muted lhd-small", text: "Used only when you press Generate on a session's Cheat-sheet tab. Nothing is sent to a model otherwise." }),
+      h("h3", { text: "AI model" }),
+      h("p", { class: "lhd-muted lhd-small", text: "Used only when you press Generate on a Cheat-sheet tab or ask the Path Architect to design or revise a learning path. Nothing is sent to a model otherwise." }),
       slot, status));
     let picker: ReturnType<typeof ctx.ui.mountModelPicker> | null = null;
     const show = (model: ModelChoice | null) => {

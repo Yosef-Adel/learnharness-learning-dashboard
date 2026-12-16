@@ -19,9 +19,18 @@ A [LearnHarness](https://learnharness.com) community plugin that brings every se
 - **Notes**: the tutor's compaction notes on your understanding, and your side-question threads.
 - **Cheat-sheet** (optional, AI): a one-page study sheet with key ideas, how they connect, your mistakes, things to remember and self-test questions.
 
+**Learning paths** (the *Paths* tab on the dashboard)
+- **Path Architect**: describe what you want to learn, your background and (optionally) a book or course plus its table of contents. The Architect designs a curriculum of modules and typed nodes (big picture, concept, contrast, skill, checkpoint, bridge), each anchored to a section of a real source with a goal, a hook, what to skim first and something to make. Refine it in plain language at any time; nodes you've already studied keep their history.
+- **Node chats**: start a native teaching or practice chat from any node. The tutor gets the node's brief and a small set of tools to read it, mark progress, log mistakes, suggest a new node and save notes. You can also link chats you already have.
+- **Watchpoints**: mistakes the tutor diagnoses are logged on the node and follow you into later nodes that pull it back in (interleaving) until you mark them resolved.
+- **Suggestions, not detours**: when the tutor thinks you need a bridge or remediation node it only *suggests* it; you choose *Add to path* or *Dismiss*.
+- Per-module and per-path percentages. Nothing is locked, so you can study nodes in any order.
+
+These ideas come from [learning-path-plugin](https://github.com/kerr-mwv/learning-path-plugin). This is an independent, MIT-licensed implementation and contains none of its code.
+
 ## Privacy and cost
 
-The plugin reads your sessions and knowledge graph **read-only**; it never changes your learning data. Nothing is sent to a model unless you press **Generate** on the Cheat-sheet tab. Generating uses the model you pick (in the tab or under Settings → Learning Dashboard) and your normal model credits. Generated sheets are stored in the plugin's own `data/` folder; *Delete* removes them.
+The plugin reads your sessions and knowledge graph **read-only**; it never changes your learning data. The only exception is that starting a chat from a path node creates a normal new chat for you. Nothing is sent to a model unless you press **Generate** on the Cheat-sheet tab or design/refine a learning path. Generating uses the model you pick (in the tab or under Settings → Learning Dashboard) and your normal model credits. Generated sheets and learning paths are stored in the plugin's own `data/` folder; *Delete* removes them.
 
 ## Install
 

@@ -1,6 +1,6 @@
 {
   "name": "learnharness-learning-dashboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -21,6 +21,13 @@
     "typebox": "^1.4.3",
     "typescript": "^5.9.3"
   },
-  "keywords": ["learnharness", "plugin", "dashboard", "learning"],
-  "engines": { "node": ">=20" }
+  "keywords": [
+    "learnharness",
+    "plugin",
+    "dashboard",
+    "learning"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
 }

@@ -106,6 +106,8 @@ export interface SessionDetail {
   sources: string[];
   sideThreads: SideThread[];
   slides: Slide[];
+  /** The learning path node this chat is linked to, when any (added by the backend). */
+  pathLink?: import("./paths.ts").PathLinkInfo | null;
 }
 
 export interface ActivityDay {

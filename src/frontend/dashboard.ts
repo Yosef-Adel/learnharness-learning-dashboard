@@ -1,16 +1,19 @@
 /** Home page: a calm summary, every topic with its progress percentage, recent activity and a short review list. */
 import type { PluginFrontendContext } from "learnharness-plugin-api";
+import type { PathSummary } from "../shared/paths.ts";
 import type { ActivityDay, Overview, SessionSummary } from "../shared/types.ts";
 import { compact, h, minutes, percent, progressBar, relative } from "./dom.ts";
+import { type PathHandlers, pathsList } from "./paths.ts";
 
 export interface HomeState {
+  section: "topics" | "paths";
   query: string;
   sort: "recent" | "progress" | "time" | "title";
   kind: "all" | "teach" | "practice";
   showAllReview: boolean;
 }
 
-export interface HomeHandlers {
+export interface HomeHandlers extends PathHandlers {
   openSession(id: string, tab?: string): void;
 }
 
@@ -102,7 +105,7 @@ function topicRow(session: SessionSummary, handlers: HomeHandlers): HTMLElement 
     h("button", { type: "button", class: "lhd-text-button lhd-topic-present", text: "Present", title: `Present ${session.title}`, onclick: () => handlers.openSession(session.id, "presentation") }));
 }
 
-export function renderHome(ctx: PluginFrontendContext, root: HTMLElement, overview: Overview, state: HomeState, handlers: HomeHandlers, signal: AbortSignal): void {
+export function renderHome(ctx: PluginFrontendContext, root: HTMLElement, overview: Overview, paths: readonly PathSummary[], state: HomeState, handlers: HomeHandlers, signal: AbortSignal): void {
   const t = overview.totals;
   const summaryLine = [
     `${t.sessions} session${t.sessions === 1 ? "" : "s"}`,
@@ -155,6 +158,13 @@ export function renderHome(ctx: PluginFrontendContext, root: HTMLElement, overvi
     }, { signal });
   }
 
+  const sectionSlot = h("div", { class: "lhd-section-switch" });
+  const sectionHandle = ctx.ui.mountSegmentedControl(sectionSlot, {
+    label: "Show", value: state.section,
+    options: [{ value: "topics", label: `Topics` }, { value: "paths", label: `Paths` }],
+    onChange: value => { state.section = value as HomeState["section"]; sectionHandle.update({ value }); handlers.reload(); },
+  }, { signal });
+
   const side = h("aside", { class: "lhd-side" });
   const renderSide = () => side.replaceChildren(activityChart(overview.activity), reviewBlock(overview, state, handlers, renderSide));
   renderSide();
@@ -164,9 +174,10 @@ export function renderHome(ctx: PluginFrontendContext, root: HTMLElement, overvi
     kpis,
     h("div", { class: "lhd-layout" },
       h("section", { class: "lhd-main" },
-        h("div", { class: "lhd-block-head" }, h("h2", { text: "Topics" }), count),
-        h("div", { class: "lhd-toolbar" }, searchSlot, showKind ? kindSlot : null, sortSlot),
-        list),
+        h("div", { class: "lhd-block-head" }, sectionSlot, state.section === "topics" ? count : h("span", { class: "lhd-muted lhd-small", text: String(paths.length) })),
+        ...(state.section === "topics"
+          ? [h("div", { class: "lhd-toolbar" }, searchSlot, showKind ? kindSlot : null, sortSlot), list]
+          : [pathsList(ctx, paths, handlers, signal)])),
       side));
   renderList();
 }
