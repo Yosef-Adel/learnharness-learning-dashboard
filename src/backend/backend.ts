@@ -36,6 +36,8 @@ export function activate(ctx: PluginBackendContext) {
   const cache = new Map<string, { key: string; summary: SessionSummary; detail: SessionDetail }>();
   const generating = new Set<string>();
   const settingsFile = path.join(ctx.dataDirectory, "settings.json");
+  const doneFile = path.join(ctx.dataDirectory, "done.json");
+  const readDone = (): Record<string, string> => readJson<{ version?: number; done?: Record<string, string> }>(doneFile)?.done ?? {};
   const sheetFile = (id: string) => path.join(ctx.dataDirectory, "cheatsheets", `${id}.json`);
 
   const readModel = (): ModelChoice | null => {
@@ -72,12 +74,13 @@ export function activate(ctx: PluginBackendContext) {
     const summaries: SessionSummary[] = [];
     const questions = new Map<string, QuestionItem[]>();
     const live = new Set<string>();
+    const done = readDone();
     for (const item of ctx.learning.listSessions()) {
       live.add(item.id);
       try {
         const result = analyze(item, byChat);
         if (!result) continue;
-        summaries.push(result.summary);
+        summaries.push({ ...result.summary, doneAt: done[item.id] ?? null });
         questions.set(item.id, result.detail.questions);
       } catch (error) {
         console.warn(`[learning-dashboard] Skipping session ${item.id}: ${(error as Error).message}`);
@@ -86,6 +89,16 @@ export function activate(ctx: PluginBackendContext) {
     for (const id of cache.keys()) if (!live.has(id)) cache.delete(id);
     const total = new Set([...byChat.values()].flat().map(concept => concept.id)).size;
     return buildOverview(summaries, questions, total);
+  });
+
+  ctx.handle("session.setDone", input => {
+    const id = validId(input);
+    const done = readDone();
+    if ((input as { done?: unknown }).done === false) delete done[id];
+    else done[id] = new Date().toISOString();
+    writeJsonAtomic(doneFile, { version: 1, done });
+    ctx.events.emit("changed", {});
+    return { doneAt: done[id] ?? null };
   });
 
   ctx.handle("session", input => {

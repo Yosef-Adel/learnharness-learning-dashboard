@@ -83,10 +83,12 @@ function reviewBlock(overview: Overview, state: HomeState, handlers: HomeHandler
   return block;
 }
 
-function topicRow(session: SessionSummary, handlers: HomeHandlers): HTMLElement {
-  const progress = topicProgress(session);
+function topicRow(ctx: PluginFrontendContext, session: SessionSummary, handlers: HomeHandlers): HTMLElement {
+  const done = !!session.doneAt;
+  const progress = done ? 100 : topicProgress(session);
   const q = session.questions;
   const meta = [
+    done ? "Marked done" : null,
     session.plan.total ? `${session.plan.visited}/${session.plan.total} steps` : "No plan yet",
     q.graded ? `${percent(q.correct, q.graded)}% quiz accuracy` : null,
     minutes(session.activeMinutes),
@@ -97,12 +99,17 @@ function topicRow(session: SessionSummary, handlers: HomeHandlers): HTMLElement 
     h("button", { type: "button", class: "lhd-topic-main", onclick: () => handlers.openSession(session.id), "aria-label": `${session.title}${progress === null ? "" : `, ${progress}% complete`}` },
       h("div", { class: "lhd-topic-line" },
         h("span", { class: "lhd-topic-title", dir: "auto", text: session.title }),
-        h("span", { class: `lhd-topic-pct${progress === null ? " lhd-muted" : ""}`, text: progress === null ? "—" : `${progress}%` })),
+        h("span", { class: `lhd-topic-pct${progress === null ? " lhd-muted" : ""}`, text: done ? "Done" : progress === null ? "—" : `${progress}%` })),
       progressBar(progress ?? 0, "Plan progress"),
       h("div", { class: "lhd-topic-meta lhd-muted lhd-small" },
         h("span", { dir: "auto", text: meta }),
         flags.length ? h("span", { class: "lhd-flag", text: flags.join(" · ") }) : null)),
-    h("button", { type: "button", class: "lhd-text-button lhd-topic-present", text: "Present", title: `Present ${session.title}`, onclick: () => handlers.openSession(session.id, "presentation") }));
+    h("button", { type: "button", class: "lhd-text-button lhd-topic-present", text: "Present", title: `Present ${session.title}`, onclick: () => handlers.openSession(session.id, "presentation") }),
+    h("button", {
+      type: "button", class: "lhd-text-button lhd-topic-present", text: done ? "Reopen" : "Mark done",
+      title: done ? `Reopen ${session.title}` : `Mark ${session.title} as done, even if steps are unfinished`,
+      onclick: () => { void ctx.call("session.setDone", { id: session.id, done: !done }).then(() => handlers.reload()); },
+    }));
 }
 
 export function renderHome(ctx: PluginFrontendContext, root: HTMLElement, overview: Overview, paths: readonly PathSummary[], state: HomeState, handlers: HomeHandlers, signal: AbortSignal): void {
@@ -140,7 +147,7 @@ export function renderHome(ctx: PluginFrontendContext, root: HTMLElement, overvi
       }
     });
     count.textContent = sessions.length === overview.sessions.length ? String(sessions.length) : `${sessions.length} of ${overview.sessions.length}`;
-    list.replaceChildren(...sessions.map(session => topicRow(session, handlers)));
+    list.replaceChildren(...sessions.map(session => topicRow(ctx, session, handlers)));
     if (!sessions.length) list.append(h("li", { class: "lhd-empty", text: overview.sessions.length ? "No topics match." : "No sessions yet. Start learning in LearnHarness and your topics will appear here." }));
   };
 

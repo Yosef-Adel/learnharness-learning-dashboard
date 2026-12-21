@@ -91,6 +91,8 @@ export interface SessionSummary {
   activeDays: string[];
   tokens: { input: number; output: number };
   model: string | null;
+  /** When the learner marked this topic done, whatever its plan coverage. */
+  doneAt?: string | null;
 }
 
 export interface SessionDetail {

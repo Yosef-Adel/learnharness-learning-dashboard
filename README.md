@@ -25,6 +25,7 @@ A [LearnHarness](https://learnharness.com) community plugin that brings every se
 - **Watchpoints**: mistakes the tutor diagnoses are logged on the node and follow you into later nodes that pull it back in (interleaving) until you mark them resolved.
 - **Suggestions, not detours**: when the tutor thinks you need a bridge or remediation node it only *suggests* it; you choose *Add to path* or *Dismiss*.
 - Per-module and per-path percentages. Nothing is locked, so you can study nodes in any order.
+- **Mark as done**: finish a path (button in its header) or a topic (hover a row on the Topics list) even when some nodes or steps are unfinished. It can be reopened any time and doesn't touch your LearnHarness data.
 
 These ideas come from [learning-path-plugin](https://github.com/kerr-mwv/learning-path-plugin). This is an independent, MIT-licensed implementation and contains none of its code.
 

@@ -134,6 +134,8 @@ export interface LearningPath {
   history: ArchitectTurn[];
   job: { state: "idle" | "designing" | "failed"; error: string | null; startedAt: string | null };
   model: string | null;
+  /** Set when the learner marks the whole path done, whatever the node statuses are. */
+  completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -151,6 +153,7 @@ export interface PathSummary {
   pendingPivots: number;
   chats: number;
   job: LearningPath["job"];
+  completedAt: string | null;
   updatedAt: string;
 }
 
@@ -229,6 +232,7 @@ export function summarize(path: LearningPath): PathSummary {
     pendingPivots: path.pivots.filter(pivot => pivot.state === "pending").length,
     chats: nodes.reduce((sum, node) => sum + node.chats.length, 0),
     job: path.job,
+    completedAt: path.completedAt ?? null,
     updatedAt: path.updatedAt,
   };
 }
@@ -257,6 +261,7 @@ export function emptyPath(input: { title: string; goal: string; background: stri
     history: [],
     job: { state: "idle", error: null, startedAt: null },
     model: null,
+    completedAt: null,
     createdAt: now,
     updatedAt: now,
   };

@@ -73,13 +73,13 @@ export function pathsList(ctx: PluginFrontendContext, paths: readonly PathSummar
     const pct = path.nodes ? percent(path.consolidated * 2 + path.inProgress, path.nodes * 2) : 0;
     const meta = path.job.state === "designing" ? "Architect is designing…"
       : path.job.state === "failed" && !path.nodes ? "Design failed — open to retry"
-        : [`${path.consolidated}/${path.nodes} consolidated`, `${path.modules} modules`, path.source || null, relative(path.updatedAt)].filter(Boolean).join(" · ");
+        : [path.completedAt ? "Marked done" : null, `${path.consolidated}/${path.nodes} consolidated`, `${path.modules} modules`, path.source || null, relative(path.updatedAt)].filter(Boolean).join(" · ");
     const flags = [path.pendingPivots ? `${path.pendingPivots} suggestion${path.pendingPivots === 1 ? "" : "s"}` : null, path.openErrors ? `${path.openErrors} watchpoint${path.openErrors === 1 ? "" : "s"}` : null].filter(Boolean);
     return h("li", { class: "lhd-topic" },
       h("button", { type: "button", class: "lhd-topic-main", onclick: () => handlers.openPath(path.id), "aria-label": `${path.title}, ${pct}% complete` },
         h("div", { class: "lhd-topic-line" },
           h("span", { class: "lhd-topic-title", dir: "auto", text: path.title }),
-          h("span", { class: `lhd-topic-pct${path.nodes ? "" : " lhd-muted"}`, text: path.nodes ? `${pct}%` : "—" })),
+          h("span", { class: `lhd-topic-pct${path.nodes ? "" : " lhd-muted"}`, text: path.completedAt ? "Done" : path.nodes ? `${pct}%` : "—" })),
         progressBar(pct, "Path progress"),
         h("div", { class: "lhd-topic-meta lhd-muted lhd-small" },
           h("span", { dir: "auto", text: meta }),
@@ -278,6 +278,10 @@ export function renderPath(ctx: PluginFrontendContext, root: HTMLElement, page: 
   if (!state.selected && nodes.length) state.selected = (nodes.find(node => node.status === "in_progress") ?? nodes.find(node => node.status === "unstarted") ?? nodes[0]!).id;
   const designing = path.job.state === "designing";
 
+  const doneButton = button(ctx, path.completedAt ? "Reopen path" : "Mark path as done", async () => {
+    try { await ctx.call("paths.setCompleted", { pathId: path.id, completed: !path.completedAt }); handlers.reload(); } catch (error) { report(banners, error); }
+  }, signal, { size: "sm", variant: "outline" });
+
   const header = h("header", { class: "lhd-session-header" },
     h("button", { type: "button", class: "lhd-text-button lhd-back", text: "← All paths", onclick: handlers.back }),
     h("div", { class: "lhd-session-title-row" },
@@ -285,8 +289,9 @@ export function renderPath(ctx: PluginFrontendContext, root: HTMLElement, page: 
         h("h1", { dir: "auto", text: path.title }),
         h("p", { class: "lhd-muted lhd-small", dir: "auto", text: [path.source.title, nodes.length ? `${path.modules.length} modules · ${nodes.length} nodes` : null, `updated ${relative(path.updatedAt)}`].filter(Boolean).join(" · ") })),
       nodes.length ? h("div", { class: "lhd-session-progress" },
-        h("div", { class: "lhd-session-pct", text: `${progress.percent}%` }),
-        h("div", { class: "lhd-muted lhd-small", text: `${progress.consolidated}/${progress.total} consolidated` })) : null),
+        h("div", { class: "lhd-session-pct", text: path.completedAt ? "Done" : `${progress.percent}%` }),
+        h("div", { class: "lhd-muted lhd-small", text: `${progress.consolidated}/${progress.total} consolidated` }),
+        doneButton.element) : null),
     nodes.length ? progressBar(progress.percent, "Path progress") : null);
 
   const banners = h("div", { class: "lhd-stack" });

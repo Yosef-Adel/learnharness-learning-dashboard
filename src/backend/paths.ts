@@ -229,6 +229,12 @@ export function registerPaths(ctx: PluginBackendContext, readModel: () => ModelC
     return { ok: true };
   });
 
+  ctx.handle("paths.setCompleted", input => {
+    const body = object(input);
+    const completed = body.completed !== false;
+    return mutate(id(body, "pathId"), record => { record.completedAt = completed ? now() : null; }).record;
+  });
+
   ctx.handle("paths.setStatus", input => {
     const body = object(input);
     const nodeId = id(body, "nodeId");
